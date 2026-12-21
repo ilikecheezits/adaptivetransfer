@@ -1,0 +1,85 @@
+\documentclass[11pt]{article}
+\usepackage[margin=0.9in,top=0.75in,bottom=0.8in]{geometry}
+\usepackage{amsmath,amssymb,lmodern,microtype}
+\usepackage[T1]{fontenc}
+\usepackage[hidelinks]{hyperref}
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{0pt}{9pt}{3pt}{\large\bfseries}}
+\makeatother
+\setcounter{secnumdepth}{0}
+\setlength{\parskip}{4pt}\setlength{\parindent}{0pt}
+\begin{document}
+\begin{center}
+{\Large\bfseries Adaptive Transfer Learning for Personalized\\[2pt] Nonverbal Vocalization Recognition}\\[6pt]
+Samuel Zhang \quad$\cdot$\quad Revised proposal, December 2026
+\end{center}
+
+\section{Motivation}
+People with limited verbal communication often develop personal vocalizations. My brother, who has nonverbal autism, uses ``cuh cuh cuh'' to ask for a car ride. Those close to him understand it, but a recognition system would have to learn it from very few labeled recordings.
+
+Data from other speakers could help, but it can also hurt. Narain et al.\ found that transfer learning clearly improved classification for only two of eight minimally speaking participants [1]. This project asks \textbf{when cross-speaker transfer helps, when it hurts, and whether we can tell in advance}.
+
+\section{Recent Work and the Gap}
+Recent studies on the ReCANVo dataset [2] apply large pretrained speech models, using feature fusion [3], low-rank fine-tuning (LoRA) [4], speaker--emotion disentanglement [5], and broad benchmarking [6]. They mainly report average accuracy across a pooled dataset. At least two split the data by clip [4,\,6], although neighboring clips often come from the same labeled event.
+
+On the theory side, Zhang et al.\ [7] recently derived optimal transfer weights for linear discriminant analysis when groups share one classification signal. Their setting assumes the same task in every group. Here, a new speaker's expression may have no counterpart in anyone else's data.
+
+We found no work that predicts whether transfer will help a particular new speaker and tests that prediction on unseen recording days.
+
+\section{Method}
+Each clip is represented by a frozen pretrained model (Whisper, HuBERT, WavLM, or Wav2Vec2). Handcrafted features such as pitch, duration, and loudness serve as a comparison.
+
+For each source speaker and recording day, we measure the difference between the average embedding of a vocalization category and that of the speaker's other clips. Combining these differences \emph{across different days} and taking the leading $k$ eigenvectors gives a shared subspace of reproducible patterns, with projection $P_k$. For a new speaker with estimated difference $b\in\mathbb{R}^d$, the classifier uses
+\[
+w=(1-\alpha)\,b+\alpha P_k b,\qquad \alpha\in[0,1].
+\]
+Setting $\alpha=0$ gives a purely personal model and $\alpha=1$ relies fully on the shared subspace. Both $\alpha$ and $k$ will be adapted to each speaker, comparing (i) a closed-form estimate, (ii) a rule learned by holding out source speakers, and (iii) validation on the new speaker's own clips.
+
+\section{Theory}
+Let $\delta$ be the true difference in a whitened space, $s^2=1/n_{+}+1/n_{-}$ the noise from $n_+$ target and $n_-$ non-target clips, and $S=\|P_k\delta\|^2$ and $R=\|(I-P_k)\delta\|^2$ the signal inside and outside the subspace. A preliminary large-dimension analysis suggests
+\[
+\alpha_{\text{est}}=\frac{(d-k)s^2}{R+(d-k)s^2},
+\qquad
+\alpha_{\text{cls}}=1-\Bigl(1+\frac{k s^2}{S}\Bigr)\frac{R}{R+(d-k)s^2},
+\]
+where $\alpha_{\text{est}}$ minimizes estimation error and $\alpha_{\text{cls}}$ maximizes class separation. The first is always positive. The second is positive only when
+\[
+\frac{S}{k}>\frac{R}{d-k},
+\]
+that is, when the shared subspace holds more signal per dimension than the rest of the space. Minimizing estimation error can therefore recommend transfer that harms classification. Initial simulations agree with these formulas. The project will prove them under stated assumptions, extend them to an estimated subspace, and clarify their relation to [7].
+
+\section{Evaluation}
+ReCANVo contains 7,077 vocalizations from eight participants. A task is one speaker and one label against that speaker's other clips. Up to 41 tasks have at least 30 positive clips. ``Help'' and ``more'' have fewer than 25 clips, each from one participant, and will be case studies; ``yes'' has 123, also from one participant.
+
+Each speaker is held out in turn. Models adapt on 2 to 40 positive clips and are tested on different recording days. \textbf{Negative transfer} is a drop in AUROC relative to the same classifier trained only on that speaker. We report its average size, frequency, and worst cases across sample size, noise, and alignment.
+
+Comparisons include personal-only training, fixed $\alpha$, a random subspace, a pooled classifier, the method of [7] on shared labels, and LoRA fine-tuning. Because there are only eight participants, statistics are computed across people, not clips, and the main analysis will be registered in advance.
+
+\section{Expected Contributions}
+\begin{enumerate}\setlength{\itemsep}{0pt}
+\item A criterion for when shared-subspace transfer helps or harms classification.
+\item An adaptive method that limits negative transfer with few labeled clips.
+\item A person-level evaluation of transfer on ReCANVo using unseen recording days.
+\end{enumerate}
+If no useful shared structure exists, the same experiments will show why transfer fails, which would guide future data collection. The target venue is IEEE ASLI 2027 (April 2027).
+
+\section{Ethics}
+The study uses existing de-identified data; license and ethics requirements will be confirmed before work begins. Labels are family members' interpretations, so the system recognizes those labels and does not claim to reveal what a person means.
+
+\section{References}
+{\small\setlength{\parskip}{2pt}
+[1] J. Narain et al. Transfer Learning with Real-World Nonverbal Vocalizations from Minimally Speaking Individuals. ICML Workshop on Interpretable ML in Healthcare, 2021.
+
+[2] K. T. Johnson et al. ReCANVo: A database of real-world communicative and affective nonverbal vocalizations. \emph{Scientific Data}, 10:523, 2023.
+
+[3] S. B. Shah and K. T. Johnson. Multi-Feature Audio Fusion for Nonverbal Vocalization Classification. ICASSP, 2025.
+
+[4] J. J. M\'arquez Villac\'is et al. Exploring the Adaptability of Large Speech Models to Non-Verbal Vocalization Task. CLiC-it, 2025.
+
+[5] S. B. Shah and K. T. Johnson. N-CORE: N-View Consistency Regularization for Disentangled Representation Learning in Nonverbal Vocalizations. EMNLP, 2025.
+
+[6] T. Feng et al. ChildVox: A Speech, Audio, and Large Audio-Language Model Benchmark in Understanding and Characterizing Sound across Childhood. EMNLP, 2026.
+
+[7] Y. Zhang, Y. Fan, W. Luo, and J. Hu. Transfer Learning for Linear Discriminant Analysis with a Shared Classification Signal. arXiv:2607.06936, 2026.
+}
+\end{document}
